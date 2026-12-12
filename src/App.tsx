@@ -58,6 +58,7 @@ import {
   saveDataAllLayers,
   STORAGE_KEY,
   THEME_KEY,
+  validarBackup,
   type DirectoryHandleLike,
   type FileHandleLike,
   type LinkedHandlesState,
@@ -522,8 +523,9 @@ export default function App() {
     const reader = new FileReader();
     reader.onload = (e) => {
       try {
-        const parsed = JSON.parse(String(e.target?.result || '')) as BackupPayload;
-        if (Array.isArray(parsed.entries)) {
+        // Backup passa pela validação: arquivo inválido não apaga os dados atuais.
+        const parsed = validarBackup(JSON.parse(String(e.target?.result || '')));
+        if (parsed && parsed.entries.length > 0) {
           setEntries(parsed.entries);
           setIsDemo(false);
           persistState(parsed.entries, false);

@@ -279,6 +279,11 @@ export function computeAnnualSummary(entries: Entry[], year: number): AnnualSumm
       totalInc += item.amount;
       byMonth[mIdx].income += item.amount;
     } else if (item.category === 'investimentos') {
+      // Cartão conta no total de crédito mesmo quando é investimento.
+      if (item.paymentMethod === 'credit') {
+        totalCredit += item.amount;
+        byMonth[mIdx].credit += item.amount;
+      }
       totalInv += item.amount;
       byMonth[mIdx].invested += item.amount;
       catTotals.investimentos = (catTotals.investimentos || 0) + item.amount;
@@ -361,17 +366,19 @@ export function createNewEntries(params: CreateEntryParams): Entry[] {
 
   if (isCredit && instCount > 1) {
     const groupId = generateId('grp');
-    const rawInstallment = installmentAmountMode === 'total' ? typedAmount / instCount : typedAmount;
-    const roundedInstallment = Math.round(rawInstallment * 100) / 100;
+    // Distribui em centavos inteiros: a soma das parcelas é exatamente o
+    // total digitado, sem parcela zerada nem centavo inventado no fim.
+    const totalCents = Math.round(typedAmount * 100);
+    const baseCents = Math.floor(totalCents / instCount);
+    const remainderCents = totalCents - baseCents * instCount;
     const created: Entry[] = [];
 
     for (let i = 1; i <= instCount; i++) {
       const instDate = addMonthsToIsoDate(date, i - 1);
-      let instAmount = roundedInstallment;
-      if (installmentAmountMode === 'total' && i === instCount) {
-        const previousSum = roundedInstallment * (instCount - 1);
-        instAmount = Math.max(0.01, Math.round((typedAmount - previousSum) * 100) / 100);
-      }
+      const instAmount =
+        installmentAmountMode === 'total'
+          ? (baseCents + (i > instCount - remainderCents ? 1 : 0)) / 100
+          : typedAmount;
 
       created.push({
         id: `${generateId('id')}_${i}`,

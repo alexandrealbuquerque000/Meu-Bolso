@@ -8,7 +8,70 @@ export const IDB_HANDLES_STORE = 'file_handles';
 export const OPFS_FILE_NAME = 'meu-bolso-cofre-automatico.json';
 export const AUTO_BACKUP_FILENAME = 'meu-bolso-backup-automatico.json';
 
+
+const CATEGORIAS_VALIDAS = new Set([
+  'salario', 'casa', 'mercado', 'comida', 'transporte', 'saude',
+  'lazer', 'investimentos', 'outros',
+]);
+
+/**
+ * Valida e saneia um backup importado/carregado antes de ele virar estado.
+ * Backup adulterado ou de outra versão não pode quebrar os cálculos nem
+ * apagar os dados atuais: lançamento inválido é descartado, valor é
+ * arredondado em centavos e data precisa ser AAAA-MM-DD real.
+ * Devolve null quando o arquivo não é um backup reconhecível.
+ */
+export function validarBackup(valor: unknown): BackupPayload | null {
+  if (!valor || typeof valor !== 'object') return null;
+  const bruto = valor as Record<string, unknown>;
+  if (!Array.isArray(bruto.entries)) return null;
+  const ids = new Set<string>();
+  const entries: Entry[] = [];
+  for (const item of bruto.entries) {
+    if (!item || typeof item !== 'object') continue;
+    const e = item as Record<string, unknown>;
+    const amount = typeof e.amount === 'number' ? e.amount : Number(e.amount);
+    const date = typeof e.date === 'string' ? e.date : '';
+    const [ano, mes, dia] = date.split('-').map(Number);
+    const dataReal = /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+      mes >= 1 && mes <= 12 && dia >= 1 &&
+      dia <= new Date(ano, mes, 0).getDate();
+    if (
+      (e.type !== 'income' && e.type !== 'expense') ||
+      !Number.isFinite(amount) || amount < 0 || !dataReal ||
+      typeof e.description !== 'string'
+    ) continue;
+    let id = typeof e.id === 'string' && e.id ? e.id : `importado_${entries.length + 1}`;
+    while (ids.has(id)) id = `${id}_copia`;
+    ids.add(id);
+    entries.push({
+      id,
+      type: e.type,
+      amount: Math.round(amount * 100) / 100,
+      description: e.description.slice(0, 200),
+      category: typeof e.category === 'string' && CATEGORIAS_VALIDAS.has(e.category)
+        ? e.category
+        : e.type === 'income' ? 'salario' : 'outros',
+      paymentMethod: e.paymentMethod === 'credit' ? 'credit' : 'cash',
+      installmentGroupId: typeof e.installmentGroupId === 'string' ? e.installmentGroupId : null,
+      installmentCurrent: Number.isInteger(e.installmentCurrent) ? Number(e.installmentCurrent) : 1,
+      installmentTotal: Number.isInteger(e.installmentTotal) ? Number(e.installmentTotal) : 1,
+      date,
+      paid: Boolean(e.paid),
+      fixed: Boolean(e.fixed),
+    });
+  }
+  return {
+    app: typeof bruto.app === 'string' ? bruto.app : 'Meu Bolso Simples',
+    updatedAt: typeof bruto.updatedAt === 'string' ? bruto.updatedAt : undefined,
+    exportedAt: typeof bruto.exportedAt === 'string' ? bruto.exportedAt : undefined,
+    entries,
+    isDemo: Boolean(bruto.isDemo),
+  };
+}
+
 export const isInIframe = (() => {
+  if (typeof window === 'undefined') return false;
   try {
     return window.self !== window.top;
   } catch {
@@ -51,6 +114,7 @@ export const SafeStorage = (() => {
   const memoryMap = new Map<string, string>();
   let localAvailable = false;
   try {
+    if (typeof window === 'undefined') throw new Error('sem janela');
     const testKey = '__mb_test__';
     window.localStorage.setItem(testKey, '1');
     window.localStorage.removeItem(testKey);
@@ -137,7 +201,7 @@ export async function loadFromSilentOPFS(): Promise<BackupPayload | null> {
       const fileHandle = await root.getFileHandle(OPFS_FILE_NAME);
       const file = await fileHandle.getFile();
       const text = await file.text();
-      return JSON.parse(text) as BackupPayload;
+      return validarBackup(JSON.parse(text));
     }
   } catch {
     return null;
@@ -280,7 +344,7 @@ export async function readPayloadFromLinkedTarget(
     if (!targetFileHandle) return null;
     const file = await targetFileHandle.getFile();
     const text = await file.text();
-    return JSON.parse(text) as BackupPayload;
+    return validarBackup(JSON.parse(text));
   } catch {
     return null;
   }
@@ -314,7 +378,7 @@ export async function loadFromIndexedDB(): Promise<BackupPayload | null> {
       const req = tx.objectStore(IDB_STORE).get('latest_backup');
       req.onsuccess = () => {
         db.close();
-        resolve((req.result as BackupPayload) || null);
+        resolve(validarBackup(req.result));
       };
       req.onerror = () => {
         db.close();
@@ -403,7 +467,7 @@ export async function loadDataWithFallback(): Promise<LoadResult> {
 
   try {
     const saved = SafeStorage.getItem(STORAGE_KEY);
-    if (saved) loaded = JSON.parse(saved) as BackupPayload;
+    if (saved) loaded = validarBackup(JSON.parse(saved));
   } catch (e) {
     console.warn('Erro ao ler SafeStorage:', e);
   }

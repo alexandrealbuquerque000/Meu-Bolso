@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Base do GitHub Pages: o site vive em /Meu-Bolso/ no domínio do GitHub.
+    base: process.env.VITE_BASE_PATH || '/Meu-Bolso/',
     plugins: [
       react(),
       tailwindcss(),
