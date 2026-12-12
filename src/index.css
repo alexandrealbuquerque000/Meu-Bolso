@@ -1,0 +1,36 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Garante layout responsivo e rolagem fluida dentro do iframe do Google Sites */
+html, body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
+  max-width: 100vw;
+  overflow-x: hidden;
+  overflow-y: auto;
+  font-family: 'Inter', system-ui, -apple-system, sans-serif;
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Resposta imediata ao toque no celular (sem atraso de 300ms e sem bloqueio por ícones internos) */
+button, a, label, select, input {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+button svg, button span {
+  pointer-events: none;
+}
+
+@keyframes slideUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-slide-up {
+  animation: slideUp 0.22s ease-out forwards;
+}
+
+/* Barra de rolagem discreta */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
