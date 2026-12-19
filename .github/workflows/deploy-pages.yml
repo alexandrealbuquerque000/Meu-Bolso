@@ -33,7 +33,7 @@ jobs:
       - name: Gerar o build de produção
         run: npm run build
       - name: Configurar o GitHub Pages
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
       - name: Enviar o artefato do site
         uses: actions/upload-pages-artifact@v3
         with:
